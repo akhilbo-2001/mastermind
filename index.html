@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mastermind</title>
+<style>
+:root{--bg:#1f4e5a;--board:#f2e6c9;--ink:#14252b;--hole:#cdbd96}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Trebuchet MS",sans-serif}
+main{max-width:420px;margin:auto;padding:16px}
+h1{color:var(--board);margin:0;font-size:2.4rem}
+header p{color:var(--board);margin:4px 0 12px}
+.board{background:var(--board);border-radius:18px;padding:12px}
+.row{display:flex;gap:6px;align-items:center;padding:5px 0}
+.n{width:22px;font-size:.8rem}
+.peg{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--hole);font:bold 1rem inherit;color:#fff;text-shadow:0 1px 2px #000;box-shadow:inset 0 -3px 5px #0004}
+.fb{margin-left:auto;font-weight:bold}
+#pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;justify-items:center;margin:14px 0}
+button{cursor:pointer}
+button:focus-visible{outline:3px solid #fff}
+.act{display:flex;gap:8px}
+.act button{flex:1;padding:12px;border:0;border-radius:10px;background:var(--board);font:bold 1rem inherit}
+button:disabled{opacity:.5;cursor:default}
+#msg,#stats{color:var(--board);min-height:1.4em}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Mastermind</h1>
+<p>Crack the secret code (1–8, repeats allowed). P = right digit, right place. C = right digit, wrong place.</p>
+</header>
+<p><select id="level" aria-label="Difficulty"><option value="0">Easy: 4 digits, 15 tries</option><option value="1" selected>Normal: 5 digits, 15 tries</option><option value="2">Hard: 6 digits, 12 tries</option></select></p>
+<div class="board" id="board"></div>
+<p id="msg" aria-live="polite"></p>
+<div id="pad"></div>
+<div class="act">
+<button id="del">Delete</button>
+<button id="ok">Check guess</button>
+<button id="new">New game</button>
+</div>
+<p id="stats"></p>
+</main>
+<script>
+const LEVELS = [[4,15],[5,15],[6,12]];
+const COLORS = ["#c0392b","#d35400","#b7950b","#1e8449","#148f77","#2471a3","#7d3c98","#34495e"];
+const $ = id => document.getElementById(id);
+let game, SIZE, MAX, level, guess = [], attempt, over = true;
+
+function paint(el, d) {
+  el.textContent = d || "";
+  el.style.background = d ? COLORS[d - 1] : "";
+}
+
+function loadStats() {
+  try { return JSON.parse(localStorage.getItem("mm-stats-" + level)) || {played:0, won:0, best:null}; }
+  catch { return {played:0, won:0, best:null}; }
+}
+
+function showStats(s = loadStats()) {
+  $("stats").textContent = `Played: ${s.played}. Won: ${s.won}. Best: ${s.best ?? "none yet"}.`;
+}
+
+function finish(won) {
+  over = true;
+  const s = loadStats();
+  s.played++;
+  if (won) { s.won++; s.best = Math.min(s.best ?? MAX, attempt); }
+  try { localStorage.setItem("mm-stats-" + level, JSON.stringify(s)); } catch {}
+  showStats(s);
+  const rank = ["Congratulations!", "Correct!", "Disappointing!"][game.rank_of(attempt)];
+  const code = Array.from({length: SIZE}, (_, i) => game.secret_digit(i)).join("");
+  $("msg").textContent = won
+    ? `Solved in ${attempt} tries. ${rank}`
+    : `Out of tries. The code was ${code}.`;
+}
+
+function draw() {
+  const row = $("board").children[attempt];
+  if (row) row.querySelectorAll(".peg").forEach((el, i) => paint(el, guess[i]));
+  $("ok").disabled = over || guess.length < SIZE;
+  $("del").disabled = over || !guess.length;
+}
+
+function add(d) {
+  if (game && !over && guess.length < SIZE) { guess.push(d); draw(); }
+}
+function remove() {
+  if (!over) { guess.pop(); draw(); }
+}
+function check() {
+  if (over || guess.length < SIZE) return;
+  guess.forEach((d, i) => game.set_digit(i, d));
+  const result = game.check_guess();   // runs in C
+  const p = Math.floor(result / 10), c = result % 10;
+  $("board").children[attempt].querySelector(".fb").textContent = `${p}P ${c}C`;
+  attempt = game.attempts_used();
+  guess = [];
+  if (p === SIZE) finish(true);
+  else if (attempt === MAX) finish(false);
+  else $("msg").textContent = `${MAX - attempt} tries left.`;
+  draw();
+}
+
+function newGame() {
+  level = +$("level").value;
+  [SIZE, MAX] = LEVELS[level];
+  game.new_game(SIZE, MAX, crypto.getRandomValues(new Uint32Array(1))[0]);
+  guess = []; attempt = 0; over = false;
+  $("board").innerHTML = Array.from({length: MAX}, (_, i) =>
+    `<div class="row"><span class="n">${i + 1}</span>${'<span class="peg"></span>'.repeat(SIZE)}<span class="fb"></span></div>`
+  ).join("");
+  $("board").querySelectorAll(".peg").forEach(el => {
+    el.style.display = "grid";
+    el.style.placeItems = "center";
+  });
+  $("msg").textContent = "Pick five digits.";
+  showStats();
+  draw();
+}
+
+COLORS.forEach((_, i) => {
+  const b = document.createElement("button");
+  b.className = "peg";
+  paint(b, i + 1);
+  b.onclick = () => add(i + 1);
+  $("pad").append(b);
+});
+$("ok").onclick = check;
+$("del").onclick = remove;
+$("new").onclick = () => game && newGame();
+addEventListener("keydown", e => {
+  if (/^[1-8]$/.test(e.key)) add(+e.key);
+  else if (e.key === "Backspace") remove();
+  else if (e.key === "Enter") { e.preventDefault(); check(); }
+});
+
+$("level").onchange = newGame;
+
+fetch("mastermind.wasm")
+  .then(r => r.arrayBuffer())
+  .then(b => WebAssembly.instantiate(b))
+  .then(({instance}) => { game = instance.exports; newGame(); })
+  .catch(() => $("msg").textContent = "Could not load mastermind.wasm. Open this page through a web server.");
+</script>
+</body>
+</html>
