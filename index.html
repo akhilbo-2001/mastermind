@@ -4,34 +4,82 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mastermind</title>
+<meta name="description" content="Crack the secret code. Game logic written in C, running in the browser via WebAssembly.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#1f4e5a;--board:#f2e6c9;--ink:#14252b;--hole:#cdbd96}
+:root{--bg:#0a0f1f;--panel:#131a33;--line:#27315c;--text:#e8ecff;--muted:#8f9bc8;--accent:#ffd166;--good:#3ddc97;--peg:min(40px,calc((100vw - 180px)/6))}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Trebuchet MS",sans-serif}
-main{max-width:420px;margin:auto;padding:16px}
-h1{color:var(--board);margin:0;font-size:2.4rem}
-header p{color:var(--board);margin:4px 0 12px}
-.board{background:var(--board);border-radius:18px;padding:12px}
-.row{display:flex;gap:6px;align-items:center;padding:5px 0}
-.n{width:22px;font-size:.8rem}
-.peg{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--hole);font:bold 1rem inherit;color:#fff;text-shadow:0 1px 2px #000;box-shadow:inset 0 -3px 5px #0004}
-.fb{margin-left:auto;font-weight:bold}
-#pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;justify-items:center;margin:14px 0}
-button{cursor:pointer}
-button:focus-visible{outline:3px solid #fff}
-.act{display:flex;gap:8px}
-.act button{flex:1;padding:12px;border:0;border-radius:10px;background:var(--board);font:bold 1rem inherit}
-button:disabled{opacity:.5;cursor:default}
-#msg,#stats{color:var(--board);min-height:1.4em}
+body{margin:0;min-height:100vh;color:var(--text);font:16px/1.45 Inter,system-ui,sans-serif;
+background:radial-gradient(900px 500px at 50% -10%,#24306b 0,transparent 70%),radial-gradient(600px 400px at 100% 100%,#3a1f5c55 0,transparent 70%),var(--bg)}
+main{max-width:440px;margin:auto;padding:16px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+h1{font:700 2rem "Chakra Petch",sans-serif;letter-spacing:.12em;margin:0}
+h1 span{color:var(--accent)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.icon{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--panel);font-weight:700}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px;margin-bottom:12px}
+.levels button{border:0;border-radius:10px;background:none;padding:8px 4px;color:var(--muted);font-weight:600;line-height:1.2}
+.levels small{display:block;font-weight:400;font-size:.72rem}
+.levels button[aria-pressed=true]{background:var(--accent);color:#1b1500}
+.vault,.board{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 10px 30px #0006}
+.vault{display:flex;justify-content:center;gap:6px;margin-bottom:12px;background:linear-gradient(180deg,#1a2347,var(--panel))}
+.peg{flex:none;display:grid;place-items:center;width:var(--peg);height:var(--peg);border-radius:50%;border:0;padding:0;
+font:700 1rem "Chakra Petch",sans-serif;color:#fff;text-shadow:0 1px 2px #0008;background:#0b1126;box-shadow:inset 0 2px 6px #000a}
+.peg.filled{background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--c) 55%,#fff),var(--c) 55%,color-mix(in srgb,var(--c) 70%,#000));box-shadow:0 3px 8px #0008,inset 0 -3px 5px #0004}
+.vault .peg{color:var(--muted)}
+.vault .peg.filled{color:#fff}
+.row{display:flex;align-items:center;gap:6px;padding:5px 4px;border-radius:12px;border:1px solid transparent;opacity:.55;transition:opacity .2s,background .2s}
+.row.active{opacity:1;background:#1d2850;border-color:var(--accent);box-shadow:0 0 18px #ffd16633}
+.row.done{opacity:1}
+.n{width:20px;font-size:.75rem;color:var(--muted);text-align:right}
+.slots{display:flex;gap:6px}
+.fb{margin-left:auto;display:grid;grid-template-columns:repeat(3,11px);gap:5px;width:49px}
+.fb i{width:11px;height:11px;border-radius:50%;background:#0b1126;box-shadow:inset 0 1px 2px #000a;transition:background .3s,transform .3s}
+.fb i.p{background:var(--good);box-shadow:0 0 8px var(--good);transform:scale(1.15)}
+.fb i.c{background:var(--accent);box-shadow:0 0 8px var(--accent);transform:scale(1.15)}
+#msg{text-align:center;min-height:1.5em;margin:12px 0 4px;font-weight:600}
+#pad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;justify-items:center;margin:10px 0 14px}
+#pad .peg{width:48px;height:48px;cursor:pointer;transition:transform .12s}
+#pad .peg:hover{transform:translateY(-3px) scale(1.06)}
+#pad .peg:active{transform:scale(.92)}
+.act{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:8px}
+.act button{padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+#ok{background:var(--accent);color:#1b1500;border-color:var(--accent)}
+.act button:disabled{opacity:.4;cursor:default}
+#stats{display:flex;justify-content:center;gap:10px;margin-top:16px;color:var(--muted);font-size:.9rem}
+#stats span{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
+#stats b{color:var(--text)}
+footer{text-align:center;color:var(--muted);font-size:.8rem;margin-top:18px}
+footer a{color:var(--accent)}
+dialog{max-width:380px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:22px}
+dialog::backdrop{background:#000a}
+dialog h2{margin-top:0;font-family:"Chakra Petch",sans-serif}
+dialog button{margin-top:8px;width:100%;padding:10px;border:0;border-radius:10px;background:var(--accent);color:#1b1500;font-weight:700}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+@keyframes pop{0%{transform:scale(.4)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+@keyframes flip{from{transform:rotateY(90deg)}to{transform:none}}
+.pop{animation:pop .25s}
+.shake{animation:shake .3s}
+.flip{animation:flip .35s}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
 <header>
-<h1>Mastermind</h1>
-<p>Crack the secret code (1–8, repeats allowed). P = right digit, right place. C = right digit, wrong place.</p>
+<h1>MASTER<span>MIND</span></h1>
+<button class="icon" id="help" aria-label="How to play">?</button>
 </header>
-<p><select id="level" aria-label="Difficulty"><option value="0">Easy: 4 digits, 15 tries</option><option value="1" selected>Normal: 5 digits, 15 tries</option><option value="2">Hard: 6 digits, 12 tries</option></select></p>
+<div class="levels" id="levels">
+<button data-l="0">Easy<small>4 digits · 15</small></button>
+<button data-l="1">Normal<small>5 digits · 15</small></button>
+<button data-l="2">Hard<small>6 digits · 12</small></button>
+</div>
+<section class="vault" id="vault" aria-label="Secret code"></section>
 <div class="board" id="board"></div>
 <p id="msg" aria-live="polite"></p>
 <div id="pad"></div>
@@ -40,28 +88,66 @@ button:disabled{opacity:.5;cursor:default}
 <button id="ok">Check guess</button>
 <button id="new">New game</button>
 </div>
-<p id="stats"></p>
+<div id="stats"></div>
+<footer>Game logic in C, compiled to WebAssembly · <a href="https://github.com/akhilbo-2001/mastermind">Source</a></footer>
 </main>
+<dialog id="dlg">
+<h2>How to play</h2>
+<p>Crack the hidden code of digits 1 to 8. Digits can repeat.</p>
+<p><b style="color:var(--good)">● Green</b>: right digit, right place.<br><b style="color:var(--accent)">● Yellow</b>: right digit, wrong place.</p>
+<p>Use the colored pads or your keyboard (1–8, Backspace, Enter).</p>
+<button id="close">Let's play</button>
+</dialog>
+<canvas id="fx"></canvas>
 <script>
 const LEVELS = [[4,15],[5,15],[6,12]];
-const COLORS = ["#c0392b","#d35400","#b7950b","#1e8449","#148f77","#2471a3","#7d3c98","#34495e"];
+const COLORS = ["#ff5d73","#ff9f43","#ffd93d","#3ddc97","#2ec4d6","#4d8dff","#a66cff","#ff6fb5"];
 const $ = id => document.getElementById(id);
-let game, SIZE, MAX, level, guess = [], attempt, over = true;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let game, SIZE, MAX, level = 1, guess = [], attempt = 0, over = true;
 
 function paint(el, d) {
   el.textContent = d || "";
-  el.style.background = d ? COLORS[d - 1] : "";
+  el.classList.toggle("filled", !!d);
+  if (d) el.style.setProperty("--c", COLORS[d - 1]);
 }
-
+function animate(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
 function loadStats() {
   try { return JSON.parse(localStorage.getItem("mm-stats-" + level)) || {played:0, won:0, best:null}; }
   catch { return {played:0, won:0, best:null}; }
 }
-
 function showStats(s = loadStats()) {
-  $("stats").textContent = `Played: ${s.played}. Won: ${s.won}. Best: ${s.best ?? "none yet"}.`;
+  $("stats").innerHTML = `<span>Played <b>${s.played}</b></span><span>Won <b>${s.won}</b></span><span>Best <b>${s.best ?? "–"}</b></span>`;
 }
+const rows = () => $("board").children;
 
+function draw() {
+  [...rows()].forEach((r, i) => r.classList.toggle("active", !over && i === attempt));
+  const row = rows()[attempt];
+  if (row && !over) row.querySelectorAll(".peg").forEach((el, i) => paint(el, guess[i]));
+  $("ok").disabled = over || guess.length < SIZE;
+  $("del").disabled = over || !guess.length;
+  if (row && !over) row.scrollIntoView({block: "nearest", behavior: reduce ? "auto" : "smooth"});
+}
+function add(d) {
+  if (!game || over || guess.length >= SIZE) return;
+  guess.push(d);
+  draw();
+  animate(rows()[attempt].querySelectorAll(".peg")[guess.length - 1], "pop");
+}
+function remove() {
+  if (!over) { guess.pop(); draw(); }
+}
+function reveal() {
+  [...$("vault").children].forEach((el, i) => setTimeout(() => {
+    paint(el, game.secret_digit(i));
+    animate(el, "flip");
+  }, reduce ? 0 : i * 180));
+}
 function finish(won) {
   over = true;
   const s = loadStats();
@@ -69,32 +155,23 @@ function finish(won) {
   if (won) { s.won++; s.best = Math.min(s.best ?? MAX, attempt); }
   try { localStorage.setItem("mm-stats-" + level, JSON.stringify(s)); } catch {}
   showStats(s);
+  reveal();
   const rank = ["Congratulations!", "Correct!", "Disappointing!"][game.rank_of(attempt)];
-  const code = Array.from({length: SIZE}, (_, i) => game.secret_digit(i)).join("");
-  $("msg").textContent = won
-    ? `Solved in ${attempt} tries. ${rank}`
-    : `Out of tries. The code was ${code}.`;
-}
-
-function draw() {
-  const row = $("board").children[attempt];
-  if (row) row.querySelectorAll(".peg").forEach((el, i) => paint(el, guess[i]));
-  $("ok").disabled = over || guess.length < SIZE;
-  $("del").disabled = over || !guess.length;
-}
-
-function add(d) {
-  if (game && !over && guess.length < SIZE) { guess.push(d); draw(); }
-}
-function remove() {
-  if (!over) { guess.pop(); draw(); }
+  $("msg").textContent = won ? `Solved in ${attempt} tries. ${rank}` : "Out of tries. The code is revealed above.";
+  if (won && !reduce) confetti();
 }
 function check() {
-  if (over || guess.length < SIZE) return;
+  if (over) return;
+  const row = rows()[attempt];
+  if (guess.length < SIZE) { animate(row, "shake"); return; }
   guess.forEach((d, i) => game.set_digit(i, d));
-  const result = game.check_guess();   // runs in C
+  const result = game.check_guess();          // runs in C
   const p = Math.floor(result / 10), c = result % 10;
-  $("board").children[attempt].querySelector(".fb").textContent = `${p}P ${c}C`;
+  row.querySelectorAll(".fb i").forEach((dot, k) => {
+    setTimeout(() => dot.className = k < p ? "p" : k < p + c ? "c" : "", reduce ? 0 : k * 90);
+  });
+  row.querySelector(".fb").setAttribute("aria-label", `${p} right place, ${c} wrong place`);
+  row.classList.add("done");
   attempt = game.attempts_used();
   guess = [];
   if (p === SIZE) finish(true);
@@ -102,46 +179,65 @@ function check() {
   else $("msg").textContent = `${MAX - attempt} tries left.`;
   draw();
 }
-
 function newGame() {
-  level = +$("level").value;
   [SIZE, MAX] = LEVELS[level];
   game.new_game(SIZE, MAX, crypto.getRandomValues(new Uint32Array(1))[0]);
   guess = []; attempt = 0; over = false;
+  document.querySelectorAll("#levels button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.l === level));
+  $("vault").innerHTML = '<span class="peg">?</span>'.repeat(SIZE);
   $("board").innerHTML = Array.from({length: MAX}, (_, i) =>
-    `<div class="row"><span class="n">${i + 1}</span>${'<span class="peg"></span>'.repeat(SIZE)}<span class="fb"></span></div>`
+    `<div class="row"><span class="n">${i + 1}</span><div class="slots">${'<span class="peg"></span>'.repeat(SIZE)}</div><div class="fb">${"<i></i>".repeat(SIZE)}</div></div>`
   ).join("");
-  $("board").querySelectorAll(".peg").forEach(el => {
-    el.style.display = "grid";
-    el.style.placeItems = "center";
-  });
-  $("msg").textContent = "Pick five digits.";
+  $("msg").textContent = "Pick your digits.";
   showStats();
   draw();
+}
+function confetti() {
+  const cv = $("fx"), ctx = cv.getContext("2d");
+  cv.width = innerWidth; cv.height = innerHeight;
+  const bits = Array.from({length: 140}, () => ({
+    x: cv.width / 2, y: cv.height / 3, vx: (Math.random() - .5) * 14, vy: -Math.random() * 12 - 3,
+    c: COLORS[Math.floor(Math.random() * 8)], r: 3 + Math.random() * 4
+  }));
+  let t = 0;
+  (function frame() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    bits.forEach(b => { b.x += b.vx; b.y += b.vy; b.vy += .35; ctx.fillStyle = b.c; ctx.fillRect(b.x, b.y, b.r, b.r * 1.6); });
+    if (++t < 130) requestAnimationFrame(frame); else ctx.clearRect(0, 0, cv.width, cv.height);
+  })();
 }
 
 COLORS.forEach((_, i) => {
   const b = document.createElement("button");
   b.className = "peg";
+  b.setAttribute("aria-label", "Digit " + (i + 1));
   paint(b, i + 1);
   b.onclick = () => add(i + 1);
   $("pad").append(b);
 });
+document.querySelectorAll("#levels button").forEach(b => b.onclick = () => {
+  if (game) { level = +b.dataset.l; newGame(); }
+});
 $("ok").onclick = check;
 $("del").onclick = remove;
 $("new").onclick = () => game && newGame();
+$("help").onclick = () => $("dlg").showModal();
+$("close").onclick = () => $("dlg").close();
 addEventListener("keydown", e => {
+  if ($("dlg").open) return;
   if (/^[1-8]$/.test(e.key)) add(+e.key);
   else if (e.key === "Backspace") remove();
   else if (e.key === "Enter") { e.preventDefault(); check(); }
 });
 
-$("level").onchange = newGame;
-
 fetch("mastermind.wasm")
   .then(r => r.arrayBuffer())
   .then(b => WebAssembly.instantiate(b))
-  .then(({instance}) => { game = instance.exports; newGame(); })
+  .then(({instance}) => {
+    game = instance.exports;
+    newGame();
+    try { if (!localStorage.getItem("mm-seen")) { localStorage.setItem("mm-seen", "1"); $("dlg").showModal(); } } catch {}
+  })
   .catch(() => $("msg").textContent = "Could not load mastermind.wasm. Open this page through a web server.");
 </script>
 </body>
